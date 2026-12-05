@@ -9,6 +9,7 @@
 #include <CoreWindow.h>
 #include "Features.h"
 #include "XamlApplication.h"
+#include "WindowClosingEventArgs.h"
 
 namespace winrt::XamlHostingKit::implementation
 {
@@ -566,6 +567,16 @@ namespace winrt::XamlHostingKit::implementation
         m_visibilityChanged.remove(token);
     }
 
+    winrt::event_token XamlWindow::Closing(winrt::Windows::Foundation::TypedEventHandler<winrt::XamlHostingKit::XamlWindow, winrt::XamlHostingKit::WindowClosingEventArgs> const& handler)
+    {
+        return m_closing.add(handler);
+    }
+
+    void XamlWindow::Closing(winrt::event_token const& token) noexcept
+    {
+        m_closing.remove(token);
+    }
+
     void XamlWindow::RunMessageLoop()
     {
         try
@@ -726,8 +737,10 @@ namespace winrt::XamlHostingKit::implementation
             }
             else if (msg == WM_SHOWWINDOW && _this->m_visibilityChanged)
             {
+                _this->AddRef();
                 _this->m_dispatcher.RunAsync(CoreDispatcherPriority::Normal, [=]()
                 {
+                    auto cleanup = wil::scope_exit([_this]() { _this->Release(); });
                     _this->m_visibilityChanged(*_this, wParam != FALSE);
                 });
             }
@@ -778,6 +791,27 @@ namespace winrt::XamlHostingKit::implementation
 
                 if (maxHeight > 0)
                     mmi->ptMaxTrackSize.y = maxHeight + rc.bottom - rc.top;
+
+                return 0;
+            }
+            else if (msg == WM_CLOSE && _this->m_closing)
+            {
+                _this->AddRef();
+                _this->m_dispatcher.RunAsync(CoreDispatcherPriority::High, [=]() -> winrt::fire_and_forget
+                {
+                    auto _hwnd = hwnd;
+                    auto cleanup = wil::scope_exit([_this]() { _this->Release(); });
+
+                    auto args = winrt::make_self<WindowClosingEventArgs>();
+                    _this->m_closing(*_this, *args);
+
+                    co_await args->wait_for_deferrals();
+
+                    if (!args->Cancel())
+                    {
+                        DestroyWindow(_hwnd);
+                    }
+                });
 
                 return 0;
             }

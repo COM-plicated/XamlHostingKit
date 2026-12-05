@@ -1,6 +1,8 @@
 ﻿using Windows.Foundation.Metadata;
+using Windows.UI.Popups;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using WinRT;
 
 // The Blank Page item template is documented at https://go.microsoft.com/fwlink/?LinkId=234238
 
@@ -16,6 +18,18 @@ namespace XamlHostingKit.ManagedSample
             try
             {
                 return ApiInformation.IsTypePresent("Windows.UI.Xaml.Controls.WebViewExecutionMode");
+            }
+            catch
+            {
+                return false;
+            }
+        }))();
+
+        private static readonly bool IsContentDialogAvailable = ((Func<bool>)(() =>
+        {
+            try
+            {
+                return ApiInformation.IsTypePresent("Windows.UI.Xaml.Controls.ContentDialog");
             }
             catch
             {
@@ -70,6 +84,55 @@ namespace XamlHostingKit.ManagedSample
 
                 window.Show();
             });
+        }
+
+        [DynamicWindowsRuntimeCast(typeof(CheckBox))]
+        private void CheckBox_Click(object sender, RoutedEventArgs e)
+        {
+            var checkBox = (CheckBox)sender;
+            if (checkBox.IsChecked == true)
+            {
+                XamlWindow.Current.Closing += WindowClosing;
+            }
+            else
+            {
+                XamlWindow.Current.Closing -= WindowClosing;
+            }
+        }
+
+        private async void WindowClosing(XamlWindow sender, WindowClosingEventArgs args)
+        {
+            var deferral = args.GetDeferral();
+
+            if (IsContentDialogAvailable)
+            {
+                var dialog = new ContentDialog()
+                {
+                    Title = "Window Closing",
+                    Content = "Are you sure you want to close this window?",
+                    PrimaryButtonText = "Yes",
+                    SecondaryButtonText = "No"
+                };
+
+                args.Cancel = await dialog.ShowAsync() != ContentDialogResult.Primary;
+            }
+            else
+            {
+                var dialog = new MessageDialog("Are you sure you want to close this window?", "Window Closing")
+                {
+                    Commands =
+                    {
+                        new UICommand("Yes") { Id = 0 },
+                        new UICommand("No")  { Id = 1 }
+                    },
+                    DefaultCommandIndex = 0,
+                    CancelCommandIndex = 1
+                };
+
+                args.Cancel = (int)(await dialog.ShowAsync()).Id != 0;
+            }
+
+            deferral.Complete();
         }
     }
 }

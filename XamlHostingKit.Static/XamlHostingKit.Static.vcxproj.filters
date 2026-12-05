@@ -25,6 +25,7 @@
     <ClCompile Include="FileProtocolHandler.cpp" />
     <ClCompile Include="version.cpp" />
     <ClCompile Include="module.cpp" />
+    <ClCompile Include="WindowClosingEventArgs.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h" />
@@ -43,6 +44,7 @@
     <ClInclude Include="FileProtocolHandler.h" />
     <ClInclude Include="version.h" />
     <ClInclude Include="Constants.h" />
+    <ClInclude Include="WindowClosingEventArgs.h" />
   </ItemGroup>
   <ItemGroup>
     <Midl Include="XamlApplication.idl" />

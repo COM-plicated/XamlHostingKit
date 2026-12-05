@@ -46,6 +46,7 @@ namespace winrt::XamlHostingKit::implementation
         winrt::com_ptr<IFrameworkApplicationPrivate> m_applicationPrivate { nullptr };
         winrt::com_ptr<IFrameworkApplicationPrivateOld> m_applicationPrivateOld { nullptr };
         winrt::event<winrt::Windows::Foundation::TypedEventHandler<winrt::XamlHostingKit::XamlWindow, bool>> m_visibilityChanged;
+        winrt::event<winrt::Windows::Foundation::TypedEventHandler<winrt::XamlHostingKit::XamlWindow, winrt::XamlHostingKit::WindowClosingEventArgs>> m_closing;
 
         void MoveImpl(int left, int top);
 
@@ -112,6 +113,9 @@ namespace winrt::XamlHostingKit::implementation
 
         winrt::event_token VisibilityChanged(winrt::Windows::Foundation::TypedEventHandler<winrt::XamlHostingKit::XamlWindow, bool> const& handler);
         void VisibilityChanged(winrt::event_token const& token) noexcept;
+
+        winrt::event_token Closing(winrt::Windows::Foundation::TypedEventHandler<winrt::XamlHostingKit::XamlWindow, winrt::XamlHostingKit::WindowClosingEventArgs> const& handler);
+        void Closing(winrt::event_token const& token) noexcept;
 
         HRESULT STDMETHODCALLTYPE get_WindowHandle(HWND* hwnd);
 

@@ -18,6 +18,12 @@ namespace XamlHostingKit
         }
     };
 
+    runtimeclass WindowClosingEventArgs
+    {
+        Windows.Foundation.Deferral GetDeferral();
+        Boolean Cancel;
+    };
+
     runtimeclass XamlWindow
     {
         [interface_name("IXamlWindow", 55B829F3-C545-CAFE-B440-410527C2C569)]
@@ -62,6 +68,7 @@ namespace XamlHostingKit
             void Resize(Single width, Single height);
 
             event Windows.Foundation.TypedEventHandler<XamlWindow, Boolean> VisibilityChanged;
+            event Windows.Foundation.TypedEventHandler<XamlWindow, WindowClosingEventArgs> Closing;
         }
 
         [static_name("IXamlWindowStatics", EA4FDB40-8A4F-BABE-8BFD-61BD568785B0)]
