@@ -796,11 +796,20 @@ namespace winrt::XamlHostingKit::implementation
             }
             else if (msg == WM_CLOSE && _this->m_closing)
             {
+                if (_this->m_isWindowClosing)
+                    return 0;
+
+                _this->m_isWindowClosing = true;
+
                 _this->AddRef();
                 _this->m_dispatcher.RunAsync(CoreDispatcherPriority::High, [=]() -> winrt::fire_and_forget
                 {
                     auto _hwnd = hwnd;
-                    auto cleanup = wil::scope_exit([_this]() { _this->Release(); });
+                    auto cleanup = wil::scope_exit([_this]()
+                    {
+                        _this->m_isWindowClosing = false;
+                        _this->Release();
+                    });
 
                     auto args = winrt::make_self<WindowClosingEventArgs>();
                     _this->m_closing(*_this, *args);
