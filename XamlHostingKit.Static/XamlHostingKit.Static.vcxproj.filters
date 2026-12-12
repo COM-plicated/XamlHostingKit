@@ -11,6 +11,9 @@
     <Filter Include="simdutf">
       <UniqueIdentifier>{139e42b2-6a09-4dc3-9909-5730a7e2190f}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Effects">
+      <UniqueIdentifier>{557bd318-6dbf-4b25-906f-dcafd46f782a}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="pch.cpp" />
@@ -26,6 +29,9 @@
     <ClCompile Include="version.cpp" />
     <ClCompile Include="module.cpp" />
     <ClCompile Include="WindowClosingEventArgs.cpp" />
+    <ClCompile Include="Effects\GaussianBlurEffect.cpp">
+      <Filter>Effects</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h" />
@@ -45,6 +51,12 @@
     <ClInclude Include="version.h" />
     <ClInclude Include="Constants.h" />
     <ClInclude Include="WindowClosingEventArgs.h" />
+    <ClInclude Include="Effects\GaussianBlurEffect.h">
+      <Filter>Effects</Filter>
+    </ClInclude>
+    <ClInclude Include="Effects\MaterialHelpers.h">
+      <Filter>Effects</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <Midl Include="XamlApplication.idl" />

@@ -10,9 +10,18 @@
 #include "Features.h"
 #include "XamlApplication.h"
 #include "WindowClosingEventArgs.h"
+#include <Effects/MaterialHelpers.h>
+
+#include <winrt/Windows.UI.Xaml.Controls.h>
+#include <winrt/Windows.UI.Xaml.Hosting.h>
+#include <winrt/Windows.UI.Xaml.Media.h>
 
 namespace winrt::XamlHostingKit::implementation
 {
+    using namespace winrt::Windows::UI::Xaml::Controls;
+    using namespace winrt::Windows::UI::Xaml::Hosting;
+    using namespace winrt::Windows::UI::Xaml::Media;
+
     thread_local XamlWindow* XamlWindow::s_currentWindow = nullptr;
 
     XamlWindow::XamlWindow(winrt::XamlHostingKit::WindowCreationOptions const& options, bool isMain)
@@ -186,7 +195,7 @@ namespace winrt::XamlHostingKit::implementation
             RegisterTouchpadCapableWindowMethod(m_coreWindowHwnd, TRUE);
         }
 
-        if (SetWindowCompositionAttribute && Helpers::OSBuild >= 17763u) [[likely]]
+        /*if (SetWindowCompositionAttribute && Helpers::OSBuild >= 17763u) [[likely]]
         {
             ACCENT_POLICY policy { ACCENT_ENABLE_HOSTBACKDROP };
 
@@ -201,7 +210,7 @@ namespace winrt::XamlHostingKit::implementation
         else
         {
             LOG_HR_MSG(E_FAIL, "Host Backrop cannot be enabled due to SetWindowCompositionAttribute function not being found on (or not compatible with) the current OS environment.");
-        }
+        }*/
 
         ::IUnknown* pView = nullptr;
         if (auto cap2 = winrt::try_get_activation_factory<CoreApplication, ICoreApplicationPrivate2>()) [[likely]]
@@ -219,7 +228,7 @@ namespace winrt::XamlHostingKit::implementation
 
         if (auto wPriv = m_systemWindow.try_as<IWindowPrivate>()) [[likely]]
         {
-            LOG_IF_FAILED(wPriv->put_TransparentBackground(TRUE));
+            bool isTransparent = SUCCEEDED_LOG(wPriv->put_TransparentBackground(TRUE));
 
             if (XamlConfig::s_enableSmoothResize) [[likely]]
             {
@@ -255,6 +264,83 @@ namespace winrt::XamlHostingKit::implementation
                     }
                 }
             }
+
+            if (Helpers::OSBuild >= 15009u) [[likely]]
+            {
+                if (SetWindowCompositionAttribute && Helpers::OSBuild >= 17763u) [[likely]]
+                {
+                    ACCENT_POLICY policy { ACCENT_ENABLE_HOSTBACKDROP };
+
+                    WINDOWCOMPOSITIONATTRIBDATA data = { };
+                    data.Attrib = WINDOWCOMPOSITIONATTRIB::WCA_ACCENT_POLICY;
+                    data.pvData = &policy;
+                    data.cbData = sizeof(policy);
+
+                    LOG_LAST_ERROR_IF(!SetWindowCompositionAttribute(m_hwnd, &data));
+                    SetWindowCompositionAttribute(m_coreWindowHwnd, &data);
+                } 
+                else if (isTransparent) [[likely]]
+                {
+                    if (!s_pInternalDebugInteropVtbl) [[unlikely]]
+                    {
+                        if (auto maps = Helpers::TryGetWrlCreatorMaps(XAMLModule.get())) [[likely]]
+                        {
+                            for (auto const& map : maps.value())
+                            {
+                                auto getRuntimeName = map->activationId.getRuntimeName;
+                                if (getRuntimeName && map->getTrustLevel && std::wstring_view(getRuntimeName()) == L"InternalDebugInterop")
+                                {
+                                    unsigned int flags = 0;
+                                    winrt::com_ptr<::IActivationFactory> factory;
+                                    if (SUCCEEDED_LOG(map->factoryCreator(&flags, map, __uuidof(::IActivationFactory), reinterpret_cast<IUnknown**>(factory.put()))))
+                                    {
+                                        factory->AddRef(); // we are intentionally leaking because some builds have broken ref counting here
+
+                                        std::call_once(s_heapHookedFlag, []()
+                                        {
+                                            s_heapHooked = SUCCEEDED_LOG(Helpers::XWinePatchImport(XAMLModule.get(), KernelBaseModule, "HeapAlloc", &HeapAllocHook)) &&
+                                                           SUCCEEDED_LOG(Helpers::XWinePatchImport(XAMLModule.get(), KernelBaseModule, "HeapFree", &HeapFreeHook));
+                                        });
+
+                                        if (s_heapHooked) [[likely]]
+                                        {
+                                            s_catchHeapAllocation = true;
+
+                                            winrt::com_ptr<::IUnknown> debugInterop;
+                                            LOG_IF_FAILED_WITH_EXPECTED(factory->ActivateInstance(reinterpret_cast<::IInspectable**>(debugInterop.put())), E_NOTIMPL);
+                                            s_pInternalDebugInteropVtbl = (void**)s_catchedHeapAllocationValue;
+                                        }
+                                    }
+
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
+                    if (s_pInternalDebugInteropVtbl) [[likely]]
+                    {
+                        m_dispatcher.RunAsync(CoreDispatcherPriority::Normal, []()
+                        {
+                            auto GetVisualRoot = (HRESULT(WINAPI*)(void* pThis, void** ppDO))(s_pInternalDebugInteropVtbl[33]);
+
+                            DependencyObject obj { nullptr };
+                            if (SUCCEEDED_LOG(GetVisualRoot(nullptr, winrt::put_abi(obj))))
+                            {
+                                winrt::com_ptr<IVisualPartner> visualPartner;
+                                auto visual = ElementCompositionPreview::GetElementVisual(obj.as<UIElement>());
+
+                                if (visual.try_as(visualPartner) ||
+                                    SUCCEEDED_LOG((HRESULT)visual.as(IID_IVisualPartnerOld, visualPartner.put_void()))) [[likely]]
+                                {
+                                    auto brush = MaterialHelpers::CreateHostBackdropBrush(visual.Compositor()).as<ICompositionBrush>();
+                                    LOG_IF_FAILED(visualPartner->SetWindowBackgroundTreatment(winrt::get_abi(brush)));
+                                }
+                            }
+                        });
+                    }
+                }
+            }
         }
 
         RECT clientRect { };
@@ -265,6 +351,35 @@ namespace winrt::XamlHostingKit::implementation
         SetWindowPos(m_coreWindowHwnd, NULL, 0, 0, clientRect.right - clientRect.left, clientRect.bottom - clientRect.top, SWP_NOZORDER | SWP_SHOWWINDOW | SWP_NOACTIVATE);
 
         s_currentWindow = this;
+    }
+
+    DECLSPEC_ALLOCATOR LPVOID WINAPI XamlWindow::HeapAllocHook(HANDLE hHeap, DWORD dwFlags, SIZE_T dwBytes)
+    {
+        auto value = HeapAlloc(hHeap, dwFlags, dwBytes);
+
+        if (s_catchHeapAllocation) [[unlikely]]
+        {
+            s_catchHeapAllocation = false;
+            s_catchedHeapAllocation = value;
+        }
+
+        return value;
+    }
+
+    BOOL WINAPI XamlWindow::HeapFreeHook(HANDLE hHeap, DWORD dwFlags, _Frees_ptr_opt_ LPVOID lpMem)
+    {
+        #pragma warning(push)
+        #pragma warning(disable: 6001 6011)
+
+        if (s_catchedHeapAllocation == lpMem) [[unlikely]]
+        {
+            s_catchedHeapAllocation = nullptr;
+            s_catchedHeapAllocationValue = *(void**)lpMem;
+        }
+
+        #pragma warning(pop)
+
+        return HeapFree(hHeap, dwFlags, lpMem);
     }
 
     winrt::XamlHostingKit::XamlWindow XamlWindow::Current()

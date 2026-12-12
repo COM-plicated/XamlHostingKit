@@ -2,6 +2,7 @@
 
 #include <winternl.h>
 #include <winrt/Windows.Graphics.h>
+#include <dcomp.h>
 
 namespace
 {
@@ -192,6 +193,24 @@ namespace
         SWITCH_CONTEXT SwitchContext;
     };
 
+    typedef struct _IMAGE_DEBUG_POGO_SIGNATURE
+    {
+        ULONG Signature;
+    } IMAGE_DEBUG_POGO_SIGNATURE, *PIMAGE_DEBUG_POGO_SIGNATURE;
+
+    #define IMAGE_DEBUG_POGO_SIGNATURE_LTCG 'LTCG'  // coffgrp LTCG (0x4C544347)
+    #define IMAGE_DEBUG_POGO_SIGNATURE_PGI  'PGI\0' // coffgrp PGI  (0x50474900)
+    #define IMAGE_DEBUG_POGO_SIGNATURE_PGO  'PGO\0' // coffgrp PGO  (0x50474F00)
+    #define IMAGE_DEBUG_POGO_SIGNATURE_PGU  'PGU\0' // coffgrp PGU  (0x50475500)
+    #define IMAGE_DEBUG_POGO_SIGNATURE_SPGO 'SPGO'  // coffgrp SPGO (0x5350474F)
+
+    typedef struct _IMAGE_DEBUG_POGO_ENTRY
+    {
+        ULONG Rva;
+        ULONG Size;
+        CHAR  Name[];
+    } IMAGE_DEBUG_POGO_ENTRY, *PIMAGE_DEBUG_POGO_ENTRY;
+
     inline static const constexpr uintptr_t OffsetOfAppCompatShimData()
     {
         auto const constexpr padding = sizeof(void*) - sizeof(uint32_t);
@@ -337,6 +356,26 @@ namespace
     IDisplayRegionPartner : public ::IInspectable
     {
         STDMETHOD(get_HMonitor)(uint64_t* pValue) PURE;
+    };
+
+    MIDL_INTERFACE("D7BB651F-832F-41CB-8BB5-1180CCC21D6A")
+    ICompositionTargetHostPartner : public ::IUnknown
+    {
+        STDMETHOD(GetCompositionRoot)(/*IVisual**/ void** ppVisual) PURE;
+        STDMETHOD(SetCompositionRoot)(/*IVisual*/ void* pVisual) PURE;
+        STDMETHOD(GetCompositionRoot_Internal)(IDCompositionVisual** ppVisual) PURE;
+        STDMETHOD(SetCompositionRoot_Internal)(IDCompositionVisual* pVisual) PURE;
+    };
+
+    inline static const constexpr GUID IID_IVisualPartnerOld = std::bit_cast<GUID>(winrt::guid(L"BBED8DA5-977F-42CB-9B28-F0CEEBCED3A7"));
+
+    MIDL_INTERFACE("01DC794B-4FF5-4491-9942-B9E7B8893BE4")
+    IVisualPartner : public ::IUnknown
+    {
+        STDMETHOD(__stub0)() PURE;
+        STDMETHOD(__stub1)() PURE;
+        STDMETHOD(__stub2)() PURE;
+        STDMETHOD(SetWindowBackgroundTreatment)(/*ICompositionBrush*/ void* pBrush) PURE;
     };
 
     struct DefaultUrlRedirectionPolicyManager : winrt::implements<DefaultUrlRedirectionPolicyManager, IUrlRedirectionPolicyManager>

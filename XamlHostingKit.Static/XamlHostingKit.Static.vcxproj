@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="..\packages\COMplicated.CppWinRT.3.0.260715.7\build\native\COMplicated.CppWinRT.props" Condition="Exists('..\packages\COMplicated.CppWinRT.3.0.260715.7\build\native\COMplicated.CppWinRT.props')" />
   <PropertyGroup Label="Globals">
@@ -234,6 +234,8 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="Constants.h" />
+    <ClInclude Include="Effects\GaussianBlurEffect.h" />
+    <ClInclude Include="Effects\MaterialHelpers.h" />
     <ClInclude Include="Features.h" />
     <ClInclude Include="FileProtocolHandler.h" />
     <ClInclude Include="Helpers.h" />
@@ -253,6 +255,7 @@
     <ClInclude Include="XamlWindow.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Effects\GaussianBlurEffect.cpp" />
     <ClCompile Include="FileProtocolHandler.cpp" />
     <ClCompile Include="LegacyNonImmersiveView.cpp" />
     <ClCompile Include="module.cpp" />

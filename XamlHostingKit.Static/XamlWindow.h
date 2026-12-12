@@ -23,6 +23,15 @@ namespace winrt::XamlHostingKit::implementation
         inline static wil::unique_hicon s_iconSmall { nullptr };
         inline static wil::unique_hicon s_iconLarge { nullptr };
 
+        inline static volatile bool  s_heapHooked     { };
+        inline static std::once_flag s_heapHookedFlag { };
+
+        inline static void** s_pInternalDebugInteropVtbl { nullptr };
+
+        inline static thread_local bool  s_catchHeapAllocation        { false };
+        inline static thread_local void* s_catchedHeapAllocation      { nullptr };
+        inline static thread_local void* s_catchedHeapAllocationValue { nullptr };
+
         bool m_isMain { false };
         bool m_isSyncObjEnabled { false };
         bool m_isDestroyed { false };
@@ -122,6 +131,9 @@ namespace winrt::XamlHostingKit::implementation
 
         void RunMessageLoop();
         void Close(bool isAppClosing);
+
+        static DECLSPEC_ALLOCATOR LPVOID WINAPI HeapAllocHook(HANDLE hHeap, DWORD dwFlags, SIZE_T dwBytes);
+        static BOOL WINAPI HeapFreeHook(HANDLE hHeap, DWORD dwFlags, _Frees_ptr_opt_ LPVOID lpMem);
     };
 }
 

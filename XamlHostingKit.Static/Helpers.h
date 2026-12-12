@@ -9,6 +9,7 @@
 #include <ShellScalingApi.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.UI.WindowManagement.h>
+#include <wrl.h>
 
 #if USE_PATH_HASH_FOR_TEMP_PRI // defined in the vcxproj file
 #include <bcrypt.h>
@@ -24,6 +25,8 @@
 
 namespace winrt::XamlHostingKit
 {
+    namespace wrl = Microsoft::WRL;
+
     static const auto UXThemeModule = wil::unique_hmodule(LoadLibraryW(L"uxtheme.dll"));
     static const auto User32Module = wil::unique_hmodule(LoadLibraryW(L"user32.dll"));
     static const auto IERTUtilModule = wil::unique_hmodule(LoadLibraryW(L"iertutil.dll"));
@@ -606,6 +609,84 @@ namespace winrt::XamlHostingKit
                 throw winrt::hresult_invalid_argument(L"Value cannot be negative.");
         }
 
+        template<typename T>
+        inline static constexpr T align_by(T size, T alignment)
+        {
+            return (size + alignment - 1) & ~(alignment - 1);
+        }
+
+        struct PogoDirectory
+        {
+            IMAGE_DEBUG_POGO_SIGNATURE Signature;
+            std::vector<PIMAGE_DEBUG_POGO_ENTRY> Entries;
+        };
+
+        inline static const std::optional<PogoDirectory> TryGetPogoDirectory(HMODULE hModule)
+        {
+            auto dosHeader     = (IMAGE_DOS_HEADER*)hModule;
+            auto ntHeaders     = (IMAGE_NT_HEADERS*)((byte*)hModule + dosHeader->e_lfanew);
+            auto dbgDirDataDir = &ntHeaders->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_DEBUG];
+
+            if (!dbgDirDataDir->VirtualAddress || !dbgDirDataDir->Size) [[unlikely]]
+                return std::nullopt;
+
+            auto dbgDirectories = (IMAGE_DEBUG_DIRECTORY*)((byte*)hModule + dbgDirDataDir->VirtualAddress);
+            const auto count = dbgDirDataDir->Size / sizeof(IMAGE_DEBUG_DIRECTORY);
+
+            for (size_t i = 0; i < count; i++)
+            {
+                auto dbgDir = &dbgDirectories[i];
+                if (dbgDir->Type != IMAGE_DEBUG_TYPE_POGO || !dbgDir->AddressOfRawData || !dbgDir->SizeOfData) [[unlikely]]
+                    continue;
+
+                PogoDirectory pogoDir { };
+                auto dir = (PIMAGE_DEBUG_POGO_SIGNATURE)((byte*)hModule + dbgDir->AddressOfRawData);
+                pogoDir.Signature = *dir;
+
+                auto end  = (byte*)dir + dbgDir->SizeOfData;
+                auto next = (PIMAGE_DEBUG_POGO_ENTRY)((byte*)dir + sizeof(IMAGE_DEBUG_POGO_SIGNATURE));
+
+                while ((byte*)next < end)
+                {
+                    pogoDir.Entries.push_back(next);
+                    next = (PIMAGE_DEBUG_POGO_ENTRY)((byte*)next + align_by(sizeof(IMAGE_DEBUG_POGO_ENTRY) + strlen(next->Name) + 1, 4ull));
+                }
+
+                return pogoDir;
+            }
+
+            return std::nullopt;
+        }
+
+        inline static const std::optional<std::vector<wrl::Details::CreatorMap*>> TryGetWrlCreatorMaps(HMODULE hModule)
+        {
+            auto pogo = TryGetPogoDirectory(hModule);
+            if (!pogo || !pogo->Entries.size()) [[unlikely]]
+                return std::nullopt;
+
+            std::vector<wrl::Details::CreatorMap*> maps;
+            for (auto const& entry : pogo->Entries)
+            {
+                auto view = std::string_view(entry->Name);
+                if (view.starts_with("minATL$"))
+                {
+                    auto count = entry->Size / sizeof(wrl::Details::CreatorMap*);
+                    auto pMaps = (wrl::Details::CreatorMap**)((byte*)hModule + entry->Rva);
+                    for (size_t i = 0; i < count; i++)
+                    {
+                        if (auto map = pMaps[i]) [[likely]]
+                        {
+                            maps.push_back(map);
+                        }
+                    }
+                }
+            }
+
+            if (!maps.size()) [[unlikely]]
+                return std::nullopt;
+
+            return maps;
+        }
     };
 
     /*
